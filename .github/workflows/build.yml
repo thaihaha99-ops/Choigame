@@ -1,0 +1,149 @@
+name: Build EA SPORTS FC 27 iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: xcode-27
+    steps:
+      - name: Free Up Disk Space
+        run: |
+          ACTIVE_XCODE=$(xcode-select -p | sed 's|/Contents/Developer||')
+          for x in /Applications/Xcode*.app; do
+            if [ "$x" != "$ACTIVE_XCODE" ]; then
+              sudo rm -rf "$x" || true
+            fi
+          done
+          sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/* || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Images/* || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Caches/* || true
+          sudo rm -rf /Users/runner/Library/Developer/Xcode/DerivedData/* || true
+          sudo rm -rf /Users/runner/hostedtoolcache/CodeQL /Users/runner/hostedtoolcache/Java* /Users/runner/hostedtoolcache/node /Users/runner/hostedtoolcache/Ruby /Users/runner/hostedtoolcache/PyPy || true
+          sudo rm -rf /Users/runner/Library/Android/sdk /Users/runner/.android /usr/local/share/dotnet /opt/ghc /usr/local/lib/node_modules || true
+          df -h
+
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Clone Tools
+        run: |
+          PROTO="https"
+          GH_DOM="github.com"
+          git clone --depth 1 "${PROTO}://${GH_DOM}/seedds/nxnative.git" nxnative
+
+      - name: Install Dependencies
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen zstd glslang p7zip aria2
+          pip3 install --break-system-packages requests lz4 "capstone>=5,<6" fonttools nsz zbic "backports.zstd; python_version < '3.14'"
+          xcodebuild -downloadComponent MetalToolchain || true
+          brew cleanup -s || true
+
+      - name: Prepare Keys and Download EA SPORTS FC 27
+        run: |
+          mkdir -p game_folder ~/.switch keys_folder
+          cp prod.keys ~/.switch/prod.keys
+          cp title.keys ~/.switch/title.keys
+          cp prod.keys keys_folder/prod.keys
+          cp title.keys keys_folder/title.keys
+
+          PROTO="https"
+          SUB="direct-stor"
+          DOM="berkasdrive.com"
+          REF_DOM="romsns.net"
+          H="${PROTO}://${SUB}.${DOM}"
+          REF="${PROTO}://${REF_DOM}"
+
+          P1="/_UPLOAD_KAZU/Game_ROMS/2026/09/27/bee5epda-EA_Sports_FC_27_0100C49025D3E000_v0_Base_.nsp?filename=EA%20Sports%20FC%2027%20%5B0100C49025D3E000%5D%5Bv0%5D%5BBase%5D%20ROMSNS.COM.nsp"
+          P2="/_UPLOAD_KAZU/Game_ROMS/2026/09/27/bbdrhdwg-EA_Sports_FC_27_0100C49025D3E800_v262144_Up_v1.8c.cab1_.nsp?filename=EA%20Sports%20FC%2027%20%5B0100C49025D3E800%5D%5Bv262144%5D%5BUp%20v1.8c.cab1%5D%20ROMSNS.COM.nsp"
+
+          download_and_check() {
+            URL="$1"
+            OUT="$2"
+            aria2c -x 16 -s 16 -k 1M --file-allocation=none --max-tries=5 --retry-wait=3 \
+              --header="Referer: ${REF}" \
+              --user-agent="Mozilla/5.0" \
+              -d game_folder -o "$OUT" "$URL" || \
+            curl -fL -A "Mozilla/5.0" -e "${REF}" "$URL" -o "game_folder/$OUT"
+
+            if 7z t "game_folder/$OUT" >/dev/null 2>&1; then
+              mkdir -p "game_folder/tmp_${OUT}"
+              7z x "game_folder/$OUT" -o"game_folder/tmp_${OUT}" -y
+              rm -f "game_folder/$OUT"
+              FOUND=$(find "game_folder/tmp_${OUT}" -type f \( -name "*.nsp" -o -name "*.nsz" \) | head -n 1)
+              mv "$FOUND" "game_folder/$OUT"
+              rm -rf "game_folder/tmp_${OUT}"
+            fi
+
+            SIZE=$(stat -f%z "game_folder/$OUT")
+            if [ "$SIZE" -lt 1073741824 ]; then
+              echo "Loi: File $OUT qua nho ($SIZE bytes) - Link hong hoac bi chan!"
+              exit 1
+            fi
+          }
+
+          echo "Dang tai Base NSP..."
+          download_and_check "${H}${P1}" "base.nsp"
+
+          echo "Dang tai Update NSP..."
+          download_and_check "${H}${P2}" "update.nsp"
+
+          ls -lh game_folder
+          df -h
+
+          printf "DM_OPMODE=1\nDM_FPS_TARGET=60\nDM_FRAMEGEN=0\nDM_UPSCALER=metalfx\n" > build_env.txt
+
+      - name: Build IPA
+        run: |
+          cd nxnative
+          (
+            NSP_DONE=0
+            while true; do
+              if [ "$NSP_DONE" -eq 0 ] && pgrep -f "xcodebuild" >/dev/null 2>&1; then
+                rm -f ../game_folder/base.nsp ../game_folder/update.nsp 2>/dev/null || true
+                echo "[TOI UU O CUNG] Da xoa 31GB file NSP goc ngay khi vao buoc bien dich!"
+                df -h
+                NSP_DONE=1
+              fi
+
+              if pgrep -f "pack_ipa.py" >/dev/null 2>&1; then
+                rm -rf ../game_folder/*_build/extracted ../game_folder/*_build/nca 2>/dev/null || true
+                rm -rf /Users/runner/Library/Developer/Xcode/DerivedData/* 2>/dev/null || true
+                echo "[TOI UU O CUNG] Da don sach NCA va Xcode DerivedData!"
+                df -h
+                break
+              fi
+              sleep 5
+            done
+          ) &
+          WATCHER_PID=$!
+
+          python3 scripts/build_ipa_from_nsp.py ../game_folder -k ../keys_folder/prod.keys --allow-other-metal --env-file ../build_env.txt
+
+          kill $WATCHER_PID 2>/dev/null || true
+          rm -rf ../game_folder/*_build
+
+      - name: Upload IPA to Gofile
+        run: |
+          IPA_FILE=$(find game_folder -name "*.ipa" | head -n 1)
+          if [ -z "$IPA_FILE" ]; then echo "Loi: Khong tim thay file IPA thanh pham"; exit 1; fi
+          echo "File IPA thanh pham: $IPA_FILE"
+          ls -lh "$IPA_FILE"
+
+          PROTO="https"
+          GF_SUB="api"
+          GF_DOM="gofile.io"
+          SERVER=$(curl -s "${PROTO}://${GF_SUB}.${GF_DOM}/servers" | python3 -c "import sys, json; d=json.load(sys.stdin)['data']; print(d['servers'][0]['name'] if 'servers' in d else d.get('server', 'upload'))" 2>/dev/null || echo "upload")
+          if [ "$SERVER" = "upload" ] || [ -z "$SERVER" ]; then
+            UPLOAD_URL="${PROTO}://upload.${GF_DOM}/uploadfile"
+          else
+            UPLOAD_URL="${PROTO}://${SERVER}.${GF_DOM}/contents/uploadfile"
+          fi
+          echo "Dang upload len: $UPLOAD_URL"
+          RES=$(curl --retry 3 --retry-delay 5 -F "file=@$IPA_FILE" "$UPLOAD_URL")
+          echo "$RES"
+          LINK=$(echo "$RES" | python3 -c "import sys, json; print(json.load(sys.stdin)['data']['downloadPage'])" 2>/dev/null || true)
+          echo "=========================================="
+          echo "LINK TAI EA SPORTS FC 27 IPA CUA BAN LA:"
+          echo "$LINK"
+          echo "=========================================="
