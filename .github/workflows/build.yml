@@ -99,19 +99,12 @@ jobs:
         run: |
           cd nxnative
           (
-            NSP_DONE=0
             while true; do
-              if [ "$NSP_DONE" -eq 0 ] && pgrep -f "xcodebuild" >/dev/null 2>&1; then
-                rm -f ../game_folder/base.nsp ../game_folder/update.nsp 2>/dev/null || true
-                echo "[TOI UU O CUNG] Da xoa 31GB file NSP goc ngay khi vao buoc bien dich!"
-                df -h
-                NSP_DONE=1
-              fi
-
               if pgrep -f "pack_ipa.py" >/dev/null 2>&1; then
+                rm -f ../game_folder/base.nsp ../game_folder/update.nsp
                 rm -rf ../game_folder/*_build/extracted ../game_folder/*_build/nca 2>/dev/null || true
                 rm -rf /Users/runner/Library/Developer/Xcode/DerivedData/* 2>/dev/null || true
-                echo "[TOI UU O CUNG] Da don sach NCA va Xcode DerivedData!"
+                echo "[TOI UU O CUNG] Da don sach NSP, NCA va DerivedData!"
                 df -h
                 break
               fi
