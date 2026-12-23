@@ -120,7 +120,7 @@ jobs:
 
       - name: Upload IPA to Gofile
         run: |
-          IPA_FILE=$(find game_folder -name "*.ipa" | head -n 1)
+          IPA_FILE=$(find . -maxdepth 3 -name "*.ipa" | head -n 1)
           if [ -z "$IPA_FILE" ]; then echo "Loi: Khong tim thay file IPA thanh pham"; exit 1; fi
           echo "File IPA thanh pham: $IPA_FILE"
           ls -lh "$IPA_FILE"
