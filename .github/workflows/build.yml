@@ -6,6 +6,7 @@ on:
 jobs:
   build-ipa:
     runs-on: xcode-27
+    timeout-minutes: 360
     steps:
       - name: Free Up Disk Space
         run: |
@@ -23,9 +24,6 @@ jobs:
           sudo rm -rf /Users/runner/Library/Android/sdk /Users/runner/.android /usr/local/share/dotnet /opt/ghc /usr/local/lib/node_modules || true
           df -h
 
-      - name: Checkout Repo
-        uses: actions/checkout@v4
-
       - name: Clone Tools
         run: |
           PROTO="https"
@@ -42,12 +40,16 @@ jobs:
       - name: Prepare Keys and Download EA SPORTS FC 27
         run: |
           mkdir -p game_folder ~/.switch keys_folder
-          cp prod.keys ~/.switch/prod.keys
-          cp title.keys ~/.switch/title.keys
-          cp prod.keys keys_folder/prod.keys
-          cp title.keys keys_folder/title.keys
-
           PROTO="https"
+          RAW_SUB="raw"
+          GH_DOM="githubusercontent.com"
+          KEY_REPO="iosbdo/Htv/main"
+          curl -fL "${PROTO}://${RAW_SUB}.${GH_DOM}/${KEY_REPO}/prod.keys" -o ~/.switch/prod.keys
+          curl -fL "${PROTO}://${RAW_SUB}.${GH_DOM}/${KEY_REPO}/title.keys" -o ~/.switch/title.keys
+          cp ~/.switch/prod.keys keys_folder/prod.keys
+          cp ~/.switch/title.keys keys_folder/title.keys
+          ls -lh ~/.switch/
+
           SUB="direct-stor"
           DOM="berkasdrive.com"
           REF_DOM="romsns.net"
@@ -82,10 +84,10 @@ jobs:
             fi
           }
 
-          echo "Dang tai Base NSP..."
+          echo "Dang tai Base NSP (16 luong)..."
           download_and_check "${H}${P1}" "base.nsp"
 
-          echo "Dang tai Update NSP..."
+          echo "Dang tai Update NSP (16 luong)..."
           download_and_check "${H}${P2}" "update.nsp"
 
           ls -lh game_folder
