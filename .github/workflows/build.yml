@@ -1,11 +1,11 @@
-name: Build EA SPORTS FC 27 iOS IPA
+name: Build Switch Game iOS IPA
 
 on:
   workflow_dispatch:
 
 jobs:
   build-ipa:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 360
     steps:
       - name: Free Up Disk Space
@@ -37,7 +37,7 @@ jobs:
           xcodebuild -downloadComponent MetalToolchain || true
           brew cleanup -s || true
 
-      - name: Prepare Keys and Download EA SPORTS FC 27
+      - name: Prepare Keys and Download Game
         run: |
           mkdir -p game_folder ~/.switch keys_folder
           PROTO="https"
@@ -50,14 +50,9 @@ jobs:
           cp ~/.switch/title.keys keys_folder/title.keys
           ls -lh ~/.switch/
 
-          SUB="direct-stor"
-          DOM="berkasdrive.com"
-          REF_DOM="romsns.net"
-          H="${PROTO}://${SUB}.${DOM}"
-          REF="${PROTO}://${REF_DOM}"
-
-          P1="/_UPLOAD_KAZU/Game_ROMS/2026/09/27/bee5epda-EA_Sports_FC_27_0100C49025D3E000_v0_Base_.nsp?filename=EA%20Sports%20FC%2027%20%5B0100C49025D3E000%5D%5Bv0%5D%5BBase%5D%20ROMSNS.COM.nsp"
-          P2="/_UPLOAD_KAZU/Game_ROMS/2026/09/27/bbdrhdwg-EA_Sports_FC_27_0100C49025D3E800_v262144_Up_v1.8c.cab1_.nsp?filename=EA%20Sports%20FC%2027%20%5B0100C49025D3E800%5D%5Bv262144%5D%5BUp%20v1.8c.cab1%5D%20ROMSNS.COM.nsp"
+          REF="https://romsns.net"
+          BASE_URL="DAN_LINK_TAI_BASE_NSP_VAO_DAY"
+          UPDATE_URL="DAN_LINK_TAI_UPDATE_NSP_VAO_DAY"
 
           download_and_check() {
             URL="$1"
@@ -85,15 +80,17 @@ jobs:
           }
 
           echo "Dang tai Base NSP (16 luong)..."
-          download_and_check "${H}${P1}" "base.nsp"
+          download_and_check "${BASE_URL}" "base.nsp"
 
-          echo "Dang tai Update NSP (16 luong)..."
-          download_and_check "${H}${P2}" "update.nsp"
+          if [ -n "${UPDATE_URL}" ] && [ "${UPDATE_URL}" != "DAN_LINK_TAI_UPDATE_NSP_VAO_DAY" ]; then
+            echo "Dang tai Update NSP (16 luong)..."
+            download_and_check "${UPDATE_URL}" "update.nsp"
+          fi
 
           ls -lh game_folder
           df -h
 
-          printf "DM_OPMODE=1\nDM_FPS_TARGET=60\nDM_FRAMEGEN=0\nDM_UPSCALER=metalfx\n" > build_env.txt
+          printf "DM_OPMODE=0\nDM_FPS_TARGET=40\nDM_FRAMEGEN=0\nDM_UPSCALER=bilinear\n" > build_env.txt
 
       - name: Build IPA
         run: |
@@ -120,7 +117,7 @@ jobs:
 
       - name: Upload IPA to Gofile
         run: |
-          IPA_FILE=$(find . -maxdepth 3 -name "*.ipa" | head -n 1)
+          IPA_FILE=$(find game_folder -name "*.ipa" | head -n 1)
           if [ -z "$IPA_FILE" ]; then echo "Loi: Khong tim thay file IPA thanh pham"; exit 1; fi
           echo "File IPA thanh pham: $IPA_FILE"
           ls -lh "$IPA_FILE"
@@ -139,6 +136,6 @@ jobs:
           echo "$RES"
           LINK=$(echo "$RES" | python3 -c "import sys, json; print(json.load(sys.stdin)['data']['downloadPage'])" 2>/dev/null || true)
           echo "=========================================="
-          echo "LINK TAI EA SPORTS FC 27 IPA CUA BAN LA:"
+          echo "LINK TAI IPA CUA BAN LA:"
           echo "$LINK"
           echo "=========================================="
